@@ -34,7 +34,7 @@ label.l{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--suave
 </form>
 <script>
 (function(){
-  var V = 'mxpxc25n', ITER = 600000, K = 'arquivo-chave', f = document.getElementById('f'), msg = document.getElementById('msg'), b = document.getElementById('b');
+  var V = 'mxpxgdpb', ITER = 600000, K = 'arquivo-chave', f = document.getElementById('f'), msg = document.getElementById('msg'), b = document.getElementById('b');
   var bin = null;
   function dados(){ if(bin) return Promise.resolve(bin); return fetch('dados.bin?v='+V).then(function(r){ if(!r.ok) throw new Error('rede'); return r.arrayBuffer(); }).then(function(a){ bin = new Uint8Array(a); return bin; }); }
   function abrir(chave){
