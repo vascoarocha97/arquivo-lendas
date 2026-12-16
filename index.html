@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Arquivo</title>
+<style>
+:root{color-scheme:light dark;--bg:#e9ede9;--sup:#fafbf9;--tinta:#15211c;--suave:#56655e;--linha:#cfd8d2;--cor:#0d6770;--cor-t:#fff;--erro:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#0c1211;--sup:#141d1a;--tinta:#e7ede9;--suave:#93a39c;--linha:#27342f;--cor:#5fc7cc;--cor-t:#04201f;--erro:#f2857c}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tinta);font:16px/1.45 "Bahnschrift","Segoe UI",system-ui,sans-serif;display:grid;place-items:center;padding:20px}
+form{width:min(380px,100%);background:var(--sup);border:1px solid var(--linha);border-radius:16px;padding:26px;display:flex;flex-direction:column;gap:14px}
+h1{margin:0;font-size:22px}
+p{margin:0;color:var(--suave);font-size:14px}
+input[type=password]{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--linha);border-radius:10px;padding:11px 12px;width:100%}
+button{font:inherit;font-weight:600;background:var(--cor);color:var(--cor-t);border:0;border-radius:10px;padding:11px 12px;cursor:pointer}
+button[disabled]{opacity:.6;cursor:progress}
+label.l{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--suave)}
+#msg{min-height:1.4em}
+#msg.erro{color:var(--erro)}
+:focus-visible{outline:2px solid var(--cor);outline-offset:2px}
+</style>
+</head>
+<body>
+<form id="f" autocomplete="off">
+  <h1>Arquivo privado</h1>
+  <p>Escreve a palavra-passe para abrir.</p>
+  <input id="p" type="password" aria-label="Palavra-passe" autocomplete="current-password" autofocus required>
+  <label class="l"><input id="g" type="checkbox"> Lembrar neste dispositivo</label>
+  <button id="b" type="submit">Abrir</button>
+  <p id="msg" role="status"></p>
+</form>
+<script>
+(function(){
+  var V = 'mxpxc25n', ITER = 600000, K = 'arquivo-chave', f = document.getElementById('f'), msg = document.getElementById('msg'), b = document.getElementById('b');
+  var bin = null;
+  function dados(){ if(bin) return Promise.resolve(bin); return fetch('dados.bin?v='+V).then(function(r){ if(!r.ok) throw new Error('rede'); return r.arrayBuffer(); }).then(function(a){ bin = new Uint8Array(a); return bin; }); }
+  function abrir(chave){
+    return dados().then(function(d){ return crypto.subtle.decrypt({name:'AES-GCM', iv:d.slice(16,28)}, chave, d.slice(28)); })
+      .then(function(t){ return new TextDecoder().decode(t); });
+  }
+  function mostrar(h){ document.open(); document.write(h); document.close(); }
+  function derivar(pass, exportavel){
+    return dados().then(function(d){
+      return crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']).then(function(base){
+        return crypto.subtle.deriveKey({name:'PBKDF2', salt:d.slice(0,16), iterations:ITER, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, exportavel, ['decrypt']);
+      });
+    });
+  }
+  function hex(u){ return Array.prototype.map.call(u, function(x){ return ('0'+x.toString(16)).slice(-2); }).join(''); }
+  function unhex(s){ var u = new Uint8Array(s.length/2); for(var i=0;i<u.length;i++) u[i] = parseInt(s.substr(i*2,2),16); return u; }
+  if(!window.crypto || !crypto.subtle){ msg.className = 'erro'; msg.textContent = 'Este navegador não consegue abrir o arquivo (precisa de uma ligação https).'; b.disabled = true; return; }
+  // chave lembrada neste dispositivo
+  try{
+    var g = JSON.parse(localStorage.getItem(K)||'null');
+    if(g && g.v===V){
+      msg.textContent = 'A abrir…';
+      crypto.subtle.importKey('raw', unhex(g.k), 'AES-GCM', false, ['decrypt']).then(abrir).then(mostrar).catch(function(){ localStorage.removeItem(K); msg.textContent = ''; });
+    } else if(g){ localStorage.removeItem(K); }
+  }catch(e){}
+  f.addEventListener('submit', function(e){
+    e.preventDefault(); var pass = document.getElementById('p').value, lembrar = document.getElementById('g').checked;
+    b.disabled = true; msg.className = ''; msg.textContent = 'A abrir…';
+    derivar(pass, lembrar).then(function(chave){
+      var q = lembrar ? crypto.subtle.exportKey('raw', chave).then(function(r){ return hex(new Uint8Array(r)); }) : Promise.resolve(null);
+      return q.then(function(k){ return abrir(chave).then(function(h){ if(k){ try{ localStorage.setItem(K, JSON.stringify({v:V, k:k})); }catch(e){} } mostrar(h); }); });
+    }).catch(function(err){
+      b.disabled = false; msg.className = 'erro';
+      msg.textContent = (err && err.message==='rede') ? 'Não foi possível carregar o arquivo. Verifica a ligação.' : 'Palavra-passe errada.';
+    });
+  });
+})();
+</script>
+</body>
+</html>
